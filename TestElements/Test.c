@@ -44,7 +44,7 @@ stbtt_fontinfo INFO;
 typedef struct
 {
     char *Word;
-    SDL_Texture *Textures;//Maybe malloc the space for these...? There is a cost to malloc but each sentence would only pay it once
+    SDL_Texture Textures[5];//Maybe malloc the space for these...? There is a cost to malloc but each sentence would only pay it once
     int Length;
     int *Advances;
     float Size;
@@ -134,10 +134,15 @@ void TTF_dynamicTexture(){}
 SDL_AppResult TTF_staticTexture(WordDATA *DT)
 {
     //First Lets try each letter being one texture before any merging bs
+    //DT->Textures = malloc((size_t)sizeof(SDL_Texture)*DT->Length);
+    //if(!DT->Textures){return SDL_APP_FAILURE;}
+    DT->Advances = malloc((size_t)sizeof(int)*DT->Length);
+    if(!DT->Advances){return SDL_APP_FAILURE;}
+    float Scale = stbtt_ScaleForPixelHeight(&INFO, DT->Size);
     for(int Letter=0;Letter< DT->Length;Letter++)
     {
-        float Scale = stbtt_ScaleForPixelHeight(&INFO, DT->Size);
         int W,H,XO,YO;
+        //unsigned char *GrayScale =  stbtt_GetGlyphBitmap(&INFO, Scale, Scale, DT->Word[Letter], &W, &H, &XO, &YO);
         unsigned char *GrayScale = stbtt_GetCodepointBitmap(&INFO, Scale, Scale, DT->Word[Letter], &W, &H, &XO, &YO);
         unsigned char *RGB32 = malloc((size_t)sizeof(int)*W*H);
         for(int i =0; i<W*H; i++)
@@ -148,15 +153,18 @@ SDL_AppResult TTF_staticTexture(WordDATA *DT)
             RGB32[i*4+3] = GrayScale[i];
         }
         SDL_Surface *SF = SDL_CreateSurfaceFrom(W, H, SDL_PIXELFORMAT_RGBA32, RGB32, W*4);
-        SDL_Texture *TX = SDL_CreateTextureFromSurface(Render, SF);
-        DT->Textures = malloc((size_t)sizeof(SDL_Texture)*DT->Length);
+        SDL_Texture *TX = SDL_CreateTextureFromSurface(Render, SF);    
+        DT->W = W;
+        DT->H = H;
+        SDL_RenderTexture(Render, TX, NULL, &(SDL_FRect){
+            .x=DT->BasePosX + XO*Letter,
+            .y=DT->BasePosY + YO,
+            .w=DT->W,
+            .h=DT->H});
         DT->Textures[Letter] = *TX;
         SDL_DestroySurface(SF);
         free(RGB32);
         free(GrayScale);
-        DT->W = W;
-        DT->H = H;
-        DT->Advances = malloc((size_t)sizeof(int)*DT->Length);
         if(Letter == 0)
         {
             DT->Advances[Letter] = 0;
@@ -173,9 +181,10 @@ SDL_AppResult TTF_staticTexture(WordDATA *DT)
             {
                 Advance = stbtt__GetGlyphGPOSInfoAdvance(&INFO, DT->Word[Letter-1], DT->Word[Letter]);
             }
-            printf("Advance %d\n",Advance);
+            //printf("Advance %d\n",Advance);
             DT->Advances[Letter] = Advance;
         }
+        SDL_DestroyTexture(TX);
     }
     return SDL_APP_CONTINUE;
 }
@@ -212,19 +221,31 @@ SDL_AppResult SDL_AppIterate(void *appstate)
     int Result = SDL_APP_CONTINUE;
     SDL_SetRenderDrawColor(Render, 60, 60, 60, 255);
     SDL_RenderClear(Render);
+    SDL_AppResult Res = TTF_staticTexture(&TextWord);
     if(TextWord.Textures == NULL)
     {
-        TTF_staticTexture(&TextWord);
+        
+        if(Res != SDL_APP_CONTINUE)
+        {
+            return Res;
+        }
     }
-    for(int i =0; 9 <TextWord.Length;i++)
+    /*
+    else
     {
-        SDL_RenderTexture(Render, &TextWord.Textures[i], NULL, &(SDL_FRect){
-            .x=TextWord.BasePosX + TextWord.Advances[i],
-            .y=TextWord.BasePosY,
-            .w=TextWord.W,
-            .h=TextWord.H
-        });
+        for(int i =0; i <TextWord.Length;i++)
+        {
+            SDL_RenderTexture(Render, &TextWord.Textures[i], NULL, &(SDL_FRect){
+                .x=TextWord.BasePosX + 10*i,
+                .y=TextWord.BasePosY,
+                .w=TextWord.W,
+                .h=TextWord.H
+            });
+            SDL_SetRenderDrawColor(Render, 255, 0, 0, 255);
+            SDL_RenderPoint(Render, 200 + 10*i, 200);
+        }
     }
+    */
     SDL_RenderPresent(Render);
     return Result;
 }
