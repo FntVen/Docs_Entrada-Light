@@ -131,6 +131,7 @@ void template(char *Word, int Length, float Size)
     //stbtt_GetGlyphKernAdvance(const stbtt_fontinfo *info, int glyph1, int glyph2)
 }
 void TTF_dynamicTexture(){}
+int Ad = 0;
 SDL_AppResult TTF_staticTexture(WordDATA *DT)
 {
     //First Lets try each letter being one texture before any merging bs
@@ -142,7 +143,6 @@ SDL_AppResult TTF_staticTexture(WordDATA *DT)
     for(int Letter=0;Letter< DT->Length;Letter++)
     {
         int W,H,XO,YO;
-        //unsigned char *GrayScale =  stbtt_GetGlyphBitmap(&INFO, Scale, Scale, DT->Word[Letter], &W, &H, &XO, &YO);
         unsigned char *GrayScale = stbtt_GetCodepointBitmap(&INFO, Scale, Scale, DT->Word[Letter], &W, &H, &XO, &YO);
         unsigned char *RGB32 = malloc((size_t)sizeof(int)*W*H);
         for(int i =0; i<W*H; i++)
@@ -156,35 +156,45 @@ SDL_AppResult TTF_staticTexture(WordDATA *DT)
         SDL_Texture *TX = SDL_CreateTextureFromSurface(Render, SF);    
         DT->W = W;
         DT->H = H;
-        SDL_RenderTexture(Render, TX, NULL, &(SDL_FRect){
-            .x=DT->BasePosX + XO*Letter,
-            .y=DT->BasePosY + YO,
-            .w=DT->W,
-            .h=DT->H});
         DT->Textures[Letter] = *TX;
         SDL_DestroySurface(SF);
         free(RGB32);
         free(GrayScale);
+        int Kerning;
         if(Letter == 0)
         {
-            DT->Advances[Letter] = 0;
+            Kerning = 0;
+        }
+        else
+        {           
+            Kerning = stbtt_GetCodepointKernAdvance(&INFO, DT->Word[Letter-1], DT->Word[Letter]);
+            Kerning = Kerning * Scale;
+        }
+        DT->Advances[Letter] = Kerning;
+        int Advance, L_Bearing;
+        stbtt_GetCodepointHMetrics(&INFO, DT->Word[Letter], &Advance, &L_Bearing);
+        Advance = Advance * Scale;
+        L_Bearing = L_Bearing * Scale;
+        if(Letter == 0)
+        {    
+            Ad = DT->BasePosX;
+            Ad = Ad + L_Bearing;
         }
         else
         {
-            int Advance = 0;
-            int KernSize = stbtt_GetKerningTableLength(&INFO);
-            if(KernSize > 0)
-            {
-                Advance = stbtt_GetGlyphKernAdvance(&INFO, DT->Word[Letter-1], DT->Word[Letter]);
-            }
-            else
-            {
-                Advance = stbtt__GetGlyphGPOSInfoAdvance(&INFO, DT->Word[Letter-1], DT->Word[Letter]);
-            }
-            //printf("Advance %d\n",Advance);
-            DT->Advances[Letter] = Advance;
+            Ad = Ad + L_Bearing + Kerning;
         }
+        SDL_RenderTexture(Render, TX, NULL, &(SDL_FRect){
+            .x=DT->BasePosX + Ad,
+            .y=DT->BasePosY + YO,
+            .w=DT->W,
+            .h=DT->H});
+        Ad = Ad + Advance;
         SDL_DestroyTexture(TX);
+        if(Letter == DT->Length-1)
+        {
+            Ad = 0;
+        }
     }
     return SDL_APP_CONTINUE;
 }
@@ -200,7 +210,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[])
         SDL_Log("Couldn't create window/renderer: %s", SDL_GetError());
         return SDL_APP_FAILURE;
     }
-    int Result = TrueTypeBegin("Resources/Roboto-Regular.ttf", 28);
+    int Result = TrueTypeBegin("Resources/timesnewromanpsmt.ttf", 31);
     if(Result != 0)
     {
         return SDL_APP_FAILURE;
