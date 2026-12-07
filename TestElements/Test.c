@@ -44,14 +44,15 @@ stbtt_fontinfo INFO;
 typedef struct
 {
     char *Word;
-    SDL_Texture Textures[5];//Maybe malloc the space for these...? There is a cost to malloc but each sentence would only pay it once
+    SDL_Texture **Textures;
+    int *TX_YOff;
     int Length;
     int *Advances;
     float Size;
     float BasePosX;
     float BasePosY;
-    int W;
-    int H;
+    int *W;
+    int *H;
 }WordDATA;
 int TrueTypeBegin(char *FontPath, int FontLenght)
 {
@@ -131,14 +132,13 @@ void template(char *Word, int Length, float Size)
     //stbtt_GetGlyphKernAdvance(const stbtt_fontinfo *info, int glyph1, int glyph2)
 }
 void TTF_dynamicTexture(){}
-int Ad = 0;
 SDL_AppResult TTF_staticTexture(WordDATA *DT)
 {
-    //First Lets try each letter being one texture before any merging bs
-    //DT->Textures = malloc((size_t)sizeof(SDL_Texture)*DT->Length);
-    //if(!DT->Textures){return SDL_APP_FAILURE;}
-    DT->Advances = malloc((size_t)sizeof(int)*DT->Length);
-    if(!DT->Advances){return SDL_APP_FAILURE;}
+    DT->Textures = malloc((size_t) DT->Length * sizeof(SDL_Texture));
+    DT->Advances = malloc((size_t) DT->Length * sizeof(int));
+    DT->TX_YOff = malloc((size_t) DT->Length * sizeof(int));
+    DT->W = malloc((size_t) DT->Length * sizeof(int));
+    DT->H = malloc((size_t) DT->Length * sizeof(int));
     float Scale = stbtt_ScaleForPixelHeight(&INFO, DT->Size);
     for(int Letter=0;Letter< DT->Length;Letter++)
     {
@@ -153,10 +153,7 @@ SDL_AppResult TTF_staticTexture(WordDATA *DT)
             RGB32[i*4+3] = GrayScale[i];
         }
         SDL_Surface *SF = SDL_CreateSurfaceFrom(W, H, SDL_PIXELFORMAT_RGBA32, RGB32, W*4);
-        SDL_Texture *TX = SDL_CreateTextureFromSurface(Render, SF);    
-        DT->W = W;
-        DT->H = H;
-        DT->Textures[Letter] = *TX;
+        SDL_Texture *TX = SDL_CreateTextureFromSurface(Render, SF);     
         SDL_DestroySurface(SF);
         free(RGB32);
         free(GrayScale);
@@ -170,31 +167,27 @@ SDL_AppResult TTF_staticTexture(WordDATA *DT)
             Kerning = stbtt_GetCodepointKernAdvance(&INFO, DT->Word[Letter-1], DT->Word[Letter]);
             Kerning = Kerning * Scale;
         }
-        DT->Advances[Letter] = Kerning;
         int Advance, L_Bearing;
         stbtt_GetCodepointHMetrics(&INFO, DT->Word[Letter], &Advance, &L_Bearing);
         Advance = Advance * Scale;
         L_Bearing = L_Bearing * Scale;
         if(Letter == 0)
-        {    
-            Ad = DT->BasePosX;
-            Ad = Ad + L_Bearing;
+        {
+            DT->Advances[Letter] = L_Bearing;
+            DT->Advances[Letter+1] = DT->Advances[Letter] + Advance;
         }
         else
         {
-            Ad = Ad + L_Bearing + Kerning;
+            DT->Advances[Letter] = DT->Advances[Letter] + L_Bearing + Kerning;
+                if(Letter+1 != DT->Length)
+                {
+                    DT->Advances[Letter+1] = DT->Advances[Letter] + Advance;
+                }
         }
-        SDL_RenderTexture(Render, TX, NULL, &(SDL_FRect){
-            .x=DT->BasePosX + Ad,
-            .y=DT->BasePosY + YO,
-            .w=DT->W,
-            .h=DT->H});
-        Ad = Ad + Advance;
-        SDL_DestroyTexture(TX);
-        if(Letter == DT->Length-1)
-        {
-            Ad = 0;
-        }
+        DT->Textures[Letter] = TX;
+        DT->TX_YOff[Letter] = YO;
+        DT->W[Letter] = W;
+        DT->H[Letter] = H;
     }
     return SDL_APP_CONTINUE;
 }
@@ -210,7 +203,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[])
         SDL_Log("Couldn't create window/renderer: %s", SDL_GetError());
         return SDL_APP_FAILURE;
     }
-    int Result = TrueTypeBegin("Resources/timesnewromanpsmt.ttf", 31);
+    int Result = TrueTypeBegin("Resources/Roboto-Regular.ttf", 28);
     if(Result != 0)
     {
         return SDL_APP_FAILURE;
@@ -220,43 +213,40 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[])
     return SDL_APP_CONTINUE;
 }
 WordDATA TextWord = (WordDATA){
-    .Word = "Debug",
-    .Length = 5,
+    .Word = "Test Sample",
+    .Length = 11,
     .BasePosX = 200,
     .BasePosY = 200,
     .Size = 24.0f,
 };
+bool FPass = true;
 SDL_AppResult SDL_AppIterate(void *appstate)
 {
     int Result = SDL_APP_CONTINUE;
     SDL_SetRenderDrawColor(Render, 60, 60, 60, 255);
     SDL_RenderClear(Render);
-    SDL_AppResult Res = TTF_staticTexture(&TextWord);
-    if(TextWord.Textures == NULL)
+    if(FPass == true)
     {
-        
+        SDL_AppResult Res = TTF_staticTexture(&TextWord);
         if(Res != SDL_APP_CONTINUE)
         {
             return Res;
         }
     }
-    /*
     else
     {
         for(int i =0; i <TextWord.Length;i++)
         {
-            SDL_RenderTexture(Render, &TextWord.Textures[i], NULL, &(SDL_FRect){
-                .x=TextWord.BasePosX + 10*i,
-                .y=TextWord.BasePosY,
-                .w=TextWord.W,
-                .h=TextWord.H
+            SDL_RenderTexture(Render, TextWord.Textures[i], NULL, &(SDL_FRect){
+                .x=TextWord.BasePosX + TextWord.Advances[i],
+                .y=TextWord.BasePosY + TextWord.TX_YOff[i],
+                .w=TextWord.W[i],
+                .h=TextWord.H[i]
             });
-            SDL_SetRenderDrawColor(Render, 255, 0, 0, 255);
-            SDL_RenderPoint(Render, 200 + 10*i, 200);
         }
     }
-    */
     SDL_RenderPresent(Render);
+    FPass = false;
     return Result;
 }
 SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
