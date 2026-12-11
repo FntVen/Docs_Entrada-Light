@@ -1,4 +1,5 @@
 #include "Lib/HEHelper&Maker.h"
+#include <SDL3/SDL_events.h>
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_pixels.h>
 #include <SDL3/SDL_rect.h>
@@ -12,7 +13,6 @@
 #include <time.h>
 #define STB_TRUETYPE_IMPLEMENTATION
 #include "Lib/stb_truetype.h"
-
 
 bool _NewLoad = true;
 int WnWidth = 1200;
@@ -47,13 +47,40 @@ typedef struct
     SDL_Texture **Textures;
     int *TX_YOff;
     int Length;
+    Color RGB;
     int *Advances;
     float Size;
     float BasePosX;
     float BasePosY;
     int *W;
     int *H;
+    int TotalWidth;
+    int TotalHeight;
 }WordDATA;
+typedef struct{
+    void *PreviousNode;
+    void *NextNode;
+    SDL_FRect HitBox;
+    WordDATA *Element;
+}LinkedNode;
+LinkedNode *LNODE;
+int AddToLinkedList(LinkedNode NODE)
+{
+    LinkedNode *N = malloc((size_t)sizeof(LinkedNode));
+    *N = NODE;
+    if(LNODE == NULL)
+    {
+        N->PreviousNode = NULL;
+        N->NextNode = NULL;
+        LNODE = N;
+       return 0; 
+    }
+    N->NextNode = NULL;
+    N->PreviousNode = LNODE;
+    LNODE->NextNode = N;
+    LNODE = N;
+    return 0;
+}
 int TrueTypeBegin(char *FontPath, int FontLenght)
 {
     if(FontLenght == 0)
@@ -110,30 +137,13 @@ int TrueTypeBegin(char *FontPath, int FontLenght)
     stbtt_InitFont(&INFO, Data, FontOffSet);
     return 0;
 }
-void template(char *Word, int Length, float Size)
-{
-    float Scale = stbtt_ScaleForPixelHeight(&INFO, Size);
-    int W,H,XO,YO;
-    unsigned char *GrayScale = stbtt_GetCodepointBitmap(&INFO, Scale, Scale, 'A', &W, &H, &XO, &YO);
-    unsigned char *RGBBitmap = malloc((size_t)W*H*4);
-    for(int i =0; i<W*H*4;i++)
-    {
-        RGBBitmap[i*4+0] = 0;
-        RGBBitmap[i*4+1] = 0;
-        RGBBitmap[i*4+2] = 0;
-        RGBBitmap[i*4+3] = GrayScale[i];
-    }
-    SDL_Surface *SF = SDL_CreateSurfaceFrom(W, H, SDL_PIXELFORMAT_RGBA32, RGBBitmap, W*4);
-    SDL_Texture *TX = SDL_CreateTextureFromSurface(Render, SF);
-    SDL_DestroySurface(SF);
-    free(RGBBitmap);
-    free(GrayScale);
-    //stbtt__GetGlyphGPOSInfoAdvance(const stbtt_fontinfo *info, int glyph1, int glyph2)
-    //stbtt_GetGlyphKernAdvance(const stbtt_fontinfo *info, int glyph1, int glyph2)
-}
 void TTF_dynamicTexture(){}
 SDL_AppResult TTF_staticTexture(WordDATA *DT)
 {
+    if(DT->Textures)
+    {
+       goto RenderStep;
+    }
     DT->Textures = malloc((size_t) DT->Length * sizeof(SDL_Texture));
     DT->Advances = malloc((size_t) DT->Length * sizeof(int));
     DT->TX_YOff = malloc((size_t) DT->Length * sizeof(int));
@@ -147,9 +157,9 @@ SDL_AppResult TTF_staticTexture(WordDATA *DT)
         unsigned char *RGB32 = malloc((size_t)sizeof(int)*W*H);
         for(int i =0; i<W*H; i++)
         {
-            RGB32[i*4+0] = 0;
-            RGB32[i*4+1] = 0;
-            RGB32[i*4+2] = 0;
+            RGB32[i*4+0] = DT->RGB.R;
+            RGB32[i*4+1] = DT->RGB.G;
+            RGB32[i*4+2] = DT->RGB.B;
             RGB32[i*4+3] = GrayScale[i];
         }
         SDL_Surface *SF = SDL_CreateSurfaceFrom(W, H, SDL_PIXELFORMAT_RGBA32, RGB32, W*4);
@@ -188,6 +198,39 @@ SDL_AppResult TTF_staticTexture(WordDATA *DT)
         DT->TX_YOff[Letter] = YO;
         DT->W[Letter] = W;
         DT->H[Letter] = H;
+        if(Letter == 0)
+        {
+            DT->TotalHeight = H;
+            DT->TotalWidth = W;
+        }
+        else
+        {
+            if(DT->TotalHeight < H)
+            {
+                DT->TotalHeight = H;
+            }
+            DT->TotalWidth = DT->TotalWidth + W + Advance;
+        }
+    }
+    LinkedNode N = {
+        .HitBox = {
+          .x = DT->BasePosX,
+          .y = DT->BasePosY + *DT->TX_YOff,
+          .w = DT->TotalWidth,
+          .h = DT->TotalHeight 
+        },
+        .Element = DT
+    };
+    AddToLinkedList(N);
+    RenderStep:
+    for(int Letter = 0; Letter < DT->Length; Letter++)
+    {
+        SDL_RenderTexture(Render, DT->Textures[Letter], NULL, &(SDL_FRect){
+            .x=DT->BasePosX + DT->Advances[Letter],
+            .y=DT->BasePosY + DT->TX_YOff[Letter],
+            .w=DT->W[Letter],
+            .h=DT->H[Letter]
+        });
     }
     return SDL_APP_CONTINUE;
 }
@@ -218,6 +261,23 @@ WordDATA TextWord = (WordDATA){
     .BasePosX = 200,
     .BasePosY = 200,
     .Size = 24.0f,
+    .RGB = {
+        .R = 255,
+        .B = 255,
+        .G = 255
+    }
+};
+WordDATA SecondWord = (WordDATA){
+    .Word = "Example",
+    .Length = 7,
+    .BasePosX = 200,
+    .BasePosY = 400,
+    .Size = 12.0f,
+    .RGB = {
+        .R = 255,
+        .B = 55,
+        .G = 255
+    }
 };
 bool FPass = true;
 SDL_AppResult SDL_AppIterate(void *appstate)
@@ -225,26 +285,8 @@ SDL_AppResult SDL_AppIterate(void *appstate)
     int Result = SDL_APP_CONTINUE;
     SDL_SetRenderDrawColor(Render, 60, 60, 60, 255);
     SDL_RenderClear(Render);
-    if(FPass == true)
-    {
-        SDL_AppResult Res = TTF_staticTexture(&TextWord);
-        if(Res != SDL_APP_CONTINUE)
-        {
-            return Res;
-        }
-    }
-    else
-    {
-        for(int i =0; i <TextWord.Length;i++)
-        {
-            SDL_RenderTexture(Render, TextWord.Textures[i], NULL, &(SDL_FRect){
-                .x=TextWord.BasePosX + TextWord.Advances[i],
-                .y=TextWord.BasePosY + TextWord.TX_YOff[i],
-                .w=TextWord.W[i],
-                .h=TextWord.H[i]
-            });
-        }
-    }
+    TTF_staticTexture(&TextWord);
+    TTF_staticTexture(&SecondWord);
     SDL_RenderPresent(Render);
     FPass = false;
     return Result;
@@ -255,12 +297,45 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
     {
         return SDL_APP_SUCCESS;
     }
-
+    if(event->type == SDL_EVENT_MOUSE_MOTION)
+    {
+        MouseState.X = event->motion.x;
+        MouseState.Y = event->motion.y; 
+        LinkedNode *Node = LNODE;
+        while(true)
+        {
+            if(MouseState.X > Node->HitBox.x && MouseState.X < Node->HitBox.x + Node->HitBox.w)
+            {
+                if(MouseState.Y > Node->HitBox.y && MouseState.Y < Node->HitBox.y + Node->HitBox.h)
+                {
+                    if(Node->Element == NULL)
+                    {
+                        printf("No element assigned to node");
+                        break;
+                    }
+                    for(int i = 0; i < Node->Element->Length; i++)
+                    {
+                        if(MouseState.X > Node->Element->BasePosX + Node->Element->Advances[i] && 
+                           MouseState.X < Node->Element->BasePosX + Node->Element->Advances[i] + Node->Element->W[i])
+                        {
+                            if(MouseState.Y > Node->HitBox.y && MouseState.Y < Node->HitBox.y + Node->HitBox.h)
+                            {
+                                printf("Hovering Letter %c\n", Node->Element->Word[i]);
+                            }
+                        }
+                    }
+                    break;
+                }
+            }
+            if(Node->PreviousNode == NULL)
+            {
+                break;
+            }
+            Node = Node->PreviousNode;
+        }
+    }
     return SDL_APP_CONTINUE;
 }
 void SDL_AppQuit(void *appstate, SDL_AppResult result)
 {
-
 }
-/*
- */
