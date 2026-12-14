@@ -291,6 +291,7 @@ SDL_AppResult SDL_AppIterate(void *appstate)
     FPass = false;
     return Result;
 }
+SDL_Texture TempTexture;
 SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
 {
     if(event->type == SDL_EVENT_QUIT)
@@ -320,7 +321,26 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
                         {
                             if(MouseState.Y > Node->HitBox.y && MouseState.Y < Node->HitBox.y + Node->HitBox.h)
                             {
-                                printf("Hovering Letter %c\n", Node->Element->Word[i]);
+                                SDL_Rect RECT = {
+                                    .x = Node->HitBox.x,
+                                    .y = Node->HitBox.y,
+                                    .w = Node->HitBox.w,
+                                    .h = Node->HitBox.h
+                                };
+                                TempTexture = *Node->Element->Textures[i];
+                                void *Pixels;
+                                int Pitch;
+                                SDL_LockTexture(Node->Element->Textures[i], &RECT, &Pixels, &Pitch);
+                                unsigned char *CHP = (unsigned char *)Pixels;
+                                for(int x = 0; x < TempTexture.h*Pitch; x++)
+                                {
+                                    CHP[x*4+0] = CHP[x*4+3];//vermelho segue a opacidade
+                                    CHP[x*4+1] = CHP[x*4+3];//verde segue a opacidade
+                                    CHP[x*4+2] = 255;//Sempre 100% azul
+                                    CHP[x*4+3] = 255;//Sempre 100% opacidade
+                                }
+                                Pixels = (void *)CHP;
+                                SDL_UnlockTexture(Node->Element->Textures[i]);
                             }
                         }
                     }
