@@ -45,6 +45,7 @@ typedef struct
 {
     char *Word;
     SDL_Texture **Textures;
+    unsigned char *PixelData;
     int *TX_YOff;
     int Length;
     Color RGB;
@@ -163,9 +164,8 @@ SDL_AppResult TTF_staticTexture(WordDATA *DT)
             RGB32[i*4+3] = GrayScale[i];
         }
         SDL_Surface *SF = SDL_CreateSurfaceFrom(W, H, SDL_PIXELFORMAT_RGBA32, RGB32, W*4);
-        SDL_Texture *TX = SDL_CreateTextureFromSurface(Render, SF);     
+        SDL_Texture *TX = SDL_CreateTextureFromSurface(Render, SF);
         SDL_DestroySurface(SF);
-        free(RGB32);
         free(GrayScale);
         int Kerning;
         if(Letter == 0)
@@ -195,6 +195,7 @@ SDL_AppResult TTF_staticTexture(WordDATA *DT)
                 }
         }
         DT->Textures[Letter] = TX;
+        DT->PixelData = RGB32;
         DT->TX_YOff[Letter] = YO;
         DT->W[Letter] = W;
         DT->H[Letter] = H;
@@ -291,7 +292,6 @@ SDL_AppResult SDL_AppIterate(void *appstate)
     FPass = false;
     return Result;
 }
-SDL_Texture TempTexture;
 SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
 {
     if(event->type == SDL_EVENT_QUIT)
@@ -327,19 +327,19 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
                                     .w = Node->HitBox.w,
                                     .h = Node->HitBox.h
                                 };
-                                TempTexture = *Node->Element->Textures[i];
+                                WordDATA WordElement = *Node->Element;
                                 void *Pixels;
                                 int Pitch;
                                 SDL_LockTexture(Node->Element->Textures[i], &RECT, &Pixels, &Pitch);
-                                unsigned char *CHP = (unsigned char *)Pixels;
-                                for(int x = 0; x < TempTexture.h*Pitch; x++)
+                                unsigned char *CPixels = (unsigned char *)Pixels;
+                                for(int x = 0; x < WordElement.Textures[i]->h*WordElement.Textures[i]->w; x++)
                                 {
-                                    CHP[x*4+0] = CHP[x*4+3];//vermelho segue a opacidade
-                                    CHP[x*4+1] = CHP[x*4+3];//verde segue a opacidade
-                                    CHP[x*4+2] = 255;//Sempre 100% azul
-                                    CHP[x*4+3] = 255;//Sempre 100% opacidade
+                                    printf("%d\n",CPixels[x]);
+                                    CPixels[x*4+0] = WordElement.PixelData[x*4+3];//vermelho segue a opacidade
+                                    CPixels[x*4+1] = WordElement.PixelData[x*4+3];;//verde segue a opacidade
+                                    CPixels[x*4+2] = 255;//Sempre 100% azul
+                                    CPixels[x*4+3] = 255;//Sempre 100% opacidade
                                 }
-                                Pixels = (void *)CHP;
                                 SDL_UnlockTexture(Node->Element->Textures[i]);
                             }
                         }
