@@ -150,7 +150,7 @@ SDL_AppResult TTF_staticTexture(WordDATA *DT)
     DT->TX_YOff = malloc((size_t) DT->Length * sizeof(int));
     DT->W = malloc((size_t) DT->Length * sizeof(int));
     DT->H = malloc((size_t) DT->Length * sizeof(int));
-    DT->PixelData = malloc((size_t) sizeof(int *) + DT->Length);
+    DT->PixelData = malloc((size_t) sizeof(int *) * DT->Length);
     float Scale = stbtt_ScaleForPixelHeight(&INFO, DT->Size);
     for(int Letter=0;Letter< DT->Length;Letter++)
     {
