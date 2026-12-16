@@ -45,7 +45,7 @@ typedef struct
 {
     char *Word;
     SDL_Texture **Textures;
-    unsigned char *PixelData;
+    unsigned char **PixelData;
     int *TX_YOff;
     int Length;
     Color RGB;
@@ -150,6 +150,7 @@ SDL_AppResult TTF_staticTexture(WordDATA *DT)
     DT->TX_YOff = malloc((size_t) DT->Length * sizeof(int));
     DT->W = malloc((size_t) DT->Length * sizeof(int));
     DT->H = malloc((size_t) DT->Length * sizeof(int));
+    DT->PixelData = malloc((size_t) sizeof(int *) + DT->Length);
     float Scale = stbtt_ScaleForPixelHeight(&INFO, DT->Size);
     for(int Letter=0;Letter< DT->Length;Letter++)
     {
@@ -195,7 +196,7 @@ SDL_AppResult TTF_staticTexture(WordDATA *DT)
                 }
         }
         DT->Textures[Letter] = TX;
-        DT->PixelData = RGB32;
+        DT->PixelData[Letter] = RGB32;
         DT->TX_YOff[Letter] = YO;
         DT->W[Letter] = W;
         DT->H[Letter] = H;
@@ -314,33 +315,38 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
                         printf("No element assigned to node");
                         break;
                     }
-                    for(int i = 0; i < Node->Element->Length; i++)
+                    for(int i = 0; i < Node->Element->Length; i++)//Since its a test we will assume checking was done to prove its text, now search for the specific letter
                     {
                         if(MouseState.X > Node->Element->BasePosX + Node->Element->Advances[i] && 
                            MouseState.X < Node->Element->BasePosX + Node->Element->Advances[i] + Node->Element->W[i])
                         {
                             if(MouseState.Y > Node->HitBox.y && MouseState.Y < Node->HitBox.y + Node->HitBox.h)
                             {
+                                
                                 SDL_Rect RECT = {
-                                    .x = Node->HitBox.x,
-                                    .y = Node->HitBox.y,
-                                    .w = Node->HitBox.w,
-                                    .h = Node->HitBox.h
+                                    .x = Node->Element->BasePosX + Node->Element->Advances[i],
+                                    .y = Node->Element->BasePosY + Node->Element->TX_YOff[i],
+                                    .w = Node->Element->W[i],
+                                    .h = Node->Element->H[i]
                                 };
-                                WordDATA WordElement = *Node->Element;
                                 void *Pixels;
                                 int Pitch;
                                 SDL_LockTexture(Node->Element->Textures[i], &RECT, &Pixels, &Pitch);
                                 unsigned char *CPixels = (unsigned char *)Pixels;
-                                for(int x = 0; x < WordElement.Textures[i]->h*WordElement.Textures[i]->w; x++)
+                                unsigned char *PixelData = Node->Element->PixelData[i]; 
+                                for(int x = 0; x < Node->Element->W[i] * Node->Element->H[i];x++)
                                 {
-                                    printf("%d\n",CPixels[x]);
-                                    CPixels[x*4+0] = WordElement.PixelData[x*4+3];//vermelho segue a opacidade
-                                    CPixels[x*4+1] = WordElement.PixelData[x*4+3];;//verde segue a opacidade
-                                    CPixels[x*4+2] = 255;//Sempre 100% azul
-                                    CPixels[x*4+3] = 255;//Sempre 100% opacidade
+                                    //printf("%p\n",PixelData);
+                                    CPixels[x*4+0] = PixelData[x*4+3];
+                                    CPixels[x*4+1] = PixelData[x*4+3];
+                                    CPixels[x*4+2] = 255;
+                                    CPixels[x*4+3] = 255;
                                 }
                                 SDL_UnlockTexture(Node->Element->Textures[i]);
+                                SDL_Surface *SF = SDL_CreateSurfaceFrom(Node->Element->W[i], Node->Element->H[i], SDL_PIXELFORMAT_RGBA32, CPixels, Node->Element->W[i]*4);
+                                SDL_Texture *TX = SDL_CreateTextureFromSurface(Render, SF);
+                                Node->Element->Textures[i] = TX;
+                                SDL_DestroySurface(SF);
                             }
                         }
                     }
